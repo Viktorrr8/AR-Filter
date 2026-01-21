@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR Tactical Visor - Interactive</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; }
+        
+        #ui-layer {
+            position: absolute; top: 20px; left: 0; width: 100%;
+            text-align: center; pointer-events: none; z-index: 10;
+        }
+        
+        .hud-text {
+            color: #00ffcc; font-family: 'Courier New', monospace; font-weight: bold;
+            text-transform: uppercase; text-shadow: 0 0 5px currentColor;
+            background: rgba(0,0,0,0.6); padding: 5px 15px; border-radius: 4px;
+            display: inline-block; transition: 0.3s;
+        }
+
+        #instruction {
+            position: absolute; bottom: 30px; width: 100%; text-align: center;
+            color: white; font-family: sans-serif; opacity: 0.7; font-size: 12px;
+            animation: blink 2s infinite; pointer-events: none;
+        }
+        @keyframes blink { 50% { opacity: 0.3; } }
+
+        #loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #fff; font-family: monospace;
+        }
+    </style>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+        "mindar-face-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-face-three.prod.js"
+      }
+    }
+    </script>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div id="mode-display" class="hud-text">SYSTEM: ONLINE</div>
+    </div>
+    <div id="instruction">TAP SCREEN TO SWITCH COMBAT MODES</div>
+    <div id="loading">INITIALIZING OPTICS...</div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { MindARThree } from 'mindar-face-three';
+
+        // 1. SETUP
+        const mindarThree = new MindARThree({ container: document.body });
+        const { renderer, scene, camera } = mindarThree;
+
+        // Lighting
+        const light = new THREE.HemisphereLight(0xffffff, 0x555555, 1);
+        scene.add(light);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(0, 1, 1);
+        scene.add(dirLight);
+
+        // 2. BUILD THE VISOR
+        const anchor = mindarThree.addAnchor(168); // Nose bridge anchor
+
+        // VISOR GLASS
+        const glassMat = new THREE.MeshPhysicalMaterial({
+            color: 0x00ffcc, metalness: 0.2, roughness: 0.0,
+            transmission: 0.9, thickness: 0.5, transparent: true, opacity: 0.9,
+            emissive: 0x004433, emissiveIntensity: 0.5, side: THREE.DoubleSide
+        });
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.5), glassMat);
+        visor.position.set(0, 0, 0.2);
+        anchor.group.add(visor);
+
+        // FRAME
+        const frame = new THREE.Mesh(
+            new THREE.BoxGeometry(1.9, 0.1, 0.55),
+            new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4 })
+        );
+        frame.position.set(0, 0.28, 0.2);
+        anchor.group.add(frame);
+
+        // SCANNER EYE
+        const scanner = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.05, 0.05, 0.1, 16),
+            new THREE.MeshBasicMaterial({ color: 0x00ffcc })
+        );
+        scanner.rotation.x = Math.PI/2;
+        scanner.position.set(0, 0.1, 0.46);
+        anchor.group.add(scanner);
+
+
+        // 3. INTERACTIVITY (The "Pro" Feature)
+        
+        // Define our 3 modes
+        const modes = [
+            { name: "SYSTEM: RECON", color: 0x00ffcc, scanSpeed: 2 },  // Blue/Cyan
+            { name: "SYSTEM: COMBAT", color: 0xff0033, scanSpeed: 8 }, // Red/Fast
+            { name: "SYSTEM: STEALTH", color: 0xffaa00, scanSpeed: 1 } // Gold/Slow
+        ];
+        
+        let currentModeIndex = 0;
+
+        function switchMode() {
+            currentModeIndex = (currentModeIndex + 1) % modes.length;
+            const mode = modes[currentModeIndex];
+
+            // Update UI Text
+            const hud = document.getElementById('mode-display');
+            hud.innerText = mode.name;
+            hud.style.color = '#' + mode.color.toString(16);
+            hud.style.textShadow = `0 0 10px #${mode.color.toString(16)}`;
+
+            // Update 3D Materials
+            glassMat.color.setHex(mode.color);
+            glassMat.emissive.setHex(mode.color);
+            scanner.material.color.setHex(mode.color);
+        }
+
+        // Listen for taps anywhere on screen
+        document.body.addEventListener('click', switchMode);
+        document.body.addEventListener('touchstart', switchMode); // Better for mobile
+
+
+        // 4. ANIMATION LOOP
+        const start = async () => {
+            await mindarThree.start();
+            document.getElementById('loading').style.display = 'none';
+            
+            renderer.setAnimationLoop(() => {
+                const time = Date.now() * 0.001;
+                const mode = modes[currentModeIndex];
+
+                // Animate Scanner based on current mode speed
+                scanner.position.x = Math.sin(time * mode.scanSpeed) * 0.7;
+
+                // Pulse intensity
+                glassMat.emissiveIntensity = 0.5 + Math.sin(time * 3) * 0.2;
+
+                renderer.render(scene, camera);
+            });
+        };
+
+        start();
+    </script>
+</body>
+</html>
